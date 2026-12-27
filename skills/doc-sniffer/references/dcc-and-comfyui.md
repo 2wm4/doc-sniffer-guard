@@ -6,7 +6,7 @@ First run `node scripts/probe-local.js env` to verify installed local versions b
 
 ---
 
-## 1. Blender (`bpy` 4.x+)
+## 1. Blender (`bpy` 4.x–5.x+)
 
 Always check the target Blender version (`bpy.app.version` or `probe-local.js env`) before emitting `bpy` code:
 
@@ -15,9 +15,14 @@ Always check the target Blender version (`bpy.app.version` or `probe-local.js en
 2. **Shader & Node Breaking Changes (Blender 4.0+)**:
    - `ShaderNodeBsdfPrincipled` renamed/reorganized sockets in 4.0+: e.g., `"Subsurface"` -> `"Subsurface Weight"`, `"Specular"` -> `"Specular IOR Level"`, `"Coat"`/`"Clearcoat"` -> `"Coat Weight"`, `"Transmission"` -> `"Transmission Weight"`, `"Sheen"` -> `"Sheen Weight"`, `"Emission"` -> `"Emission Color"` + `"Emission Strength"`.
    - Node groups migrated from `node_tree.inputs`/`outputs` to `node_tree.interface.new_socket(...)` in Blender 4.0+.
-3. **Render, Geometry Nodes & Python Isolation (Blender 4.2–4.5+)**:
+3. **Render, Geometry Nodes & Python Isolation (Blender 4.2–5.x+)**:
    - **EEVEE Next** (4.2+) changed shadow, raytracing, and material settings (`use_raytracing`, `shadow_resolution_scale`, compositor glare/bloom vs removed legacy bloom toggle).
-   - **Python Isolation**: Blender ships its own bundled Python; check `<blender>/4.x/python/bin/python.exe` rather than system Python when installing wheels or debugging `ImportError`.
+   - **Python Isolation**: Blender ships its own bundled Python; check `<blender>/<ver>/python/bin/python.exe` rather than system Python when installing wheels or debugging `ImportError`.
+4. **Blender 5.1+ Live MCP, Localized UI & Baking Pitfalls**:
+   - **Non-English UI Node & UV Layer Traps**: Never look up shader nodes by English `.name` (localized in Chinese/Japanese/etc. UI)—always match by `node.type` (e.g., `"BSDF_PRINCIPLED"`, `"OUTPUT_MATERIAL"`). Always explicitly create/rename `me.uv_layers[0].name = "UVMap"` on every object BEFORE `bpy.ops.object.join()`; otherwise localized Blender creates default layers like `"UV贴图"` that fail to merge with `"UVMap"`, silently zeroing out UVs on joined parts.
+   - **Subsurf UV Smoothing**: `SubsurfModifier.uv_smooth = "PRESERVE_BOUNDARIES"` can fold concave boundary UVs during Catmull-Clark subdivision; use `"NONE"` for linear UV subdivision on live cages, or re-unwrap the applied LP mesh cleanly.
+   - **Live MCP Scene Isolation**: Never call `bpy.ops.wm.read_factory_settings()` inside a live MCP session (it unloads the MCP server add-on). Build in a dedicated scene and write clean standalone `.blend` outputs via `bpy.data.libraries.write(filepath, {scene}, compress=True)` rather than `save_as_mainfile()`, which would hijack `bpy.data.filepath` or leak unrelated user scenes.
+   - **MikkTSpace FBX & Thin-Shell Baking**: Pass `use_tspace=True` to `bpy.ops.export_scene.fbx` for UE5 MikkTSpace tangents. For thin multi-part shells, bake `BaseColor`/`Roughness`/`Coat` ray-free via `EMIT` (`use_selected_to_active=False`) from preserved semantic slots, and isolate per-part `NORMAL`/`AO` bakes with part-adaptive `cage_extrusion`.
    - Query: `site:docs.blender.org/api/current "<symbol_or_node>"` or `site:developer.blender.org/docs/release_notes "<feature>"`
 
 ---
