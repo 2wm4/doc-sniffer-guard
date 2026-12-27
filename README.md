@@ -1,4 +1,4 @@
-# Doc Sniffer & Anti-Obsolescence Guard (`doc-sniffer-guard` v1.7.0)
+# Doc Sniffer & Anti-Obsolescence Guard (`doc-sniffer-guard` v1.8.0)
 
 **Two-Lane Antigravity Plugin: Fast Web Sniff (SOTA / Academic / AI / Education) + Full Engineering Sniff (Universal Core & On-Demand Packs)**
 
@@ -21,7 +21,7 @@
 
 ```text
 doc-sniffer-guard/
-├── plugin.json                              # Antigravity plugin manifest (v1.7.0)
+├── plugin.json                              # Antigravity plugin manifest (v1.8.0)
 ├── README.md
 ├── rules/
 │   └── AGENTS.md                            # Ultra-slim always-on rule (<= 1 KB)
@@ -34,9 +34,13 @@ doc-sniffer-guard/
         └── references/
             ├── universal-stack-protocol.md  # Universal Core playbook for ANY unlisted language/tool
             ├── ml-research-and-genai.md     # AI Scientist ML stack + Google Gemini API
+            ├── scientific-sim-and-hpc.md    # Multi-physics solvers (Warp/Taichi/JAX/FEniCSx), CUDA/HPC, NIST
             ├── ue5-and-cpp-vs2022.md        # UE5 C++/BP/Interchange/Niagara/Twin + VS2022/vcpkg
+            ├── game-engines-and-re-tools.md # Godot/Unity/UE5 gameplay frameworks & Kaitai/Ghidra/USD/glTF
             ├── dcc-and-comfyui.md           # Blender/3dsMax/Daz + 3D assets + ComfyUI/LLM drawing
             ├── desktop-app-frameworks-ipc.md# Desktop assistant framework probe & UIA/IPC
+            ├── cua-and-os-automation.md     # OS-level CUA grounding (OmniParser/UIA/DPI/SendInput)
+            ├── edu-curriculum-and-edtech.md # China MOE/PEP/NEEA syllabi, pyKT/IRT, SymPy verification
             ├── java-and-web-ui.md           # Java 17/21+ Spring/JavaFX + modern Web/Electron/Tauri
             ├── fullstack-db-and-testing.md  # Full-stack DB/ORM/Auth/Playwright/Vitest/FastAPI
             ├── deploy-and-ops.md            # Docker/Compose/K8s/Nginx/Caddy/systemd/CI

@@ -10,7 +10,7 @@ description: >-
   full-stack DB/ORM/testing, and ops).
 ---
 
-# Doc Sniffer (`doc-sniffer` v1.7.0)
+# Doc Sniffer (`doc-sniffer` v1.8.0)
 
 Zero-hook, two-lane anti-obsolescence skill:
 - **Fast Web Sniff (Knowledge / SOTA / Paradigm Selection)**: Skip local project scripts; run 1 focused `search_web` or `node "<skill_dir>/scripts/sniff.js" "<query>" arxiv|hf|github` to ground SOTA methods, papers, models, or 3D modeling/physics paradigms before coding.
@@ -31,9 +31,12 @@ Default for any unlisted stack (Rust, Go, C#/Unity, Godot, Houdini, Maya, Flutte
 | :--- | :--- | :--- |
 | **Any Unlisted Stack** | [universal-stack-protocol.md](./references/universal-stack-protocol.md) | `probe-local.js project "."`, `.agents/doc-sniffer.local.md` |
 | **ML Research & Gemini API** | [ml-research-and-genai.md](./references/ml-research-and-genai.md) | `pyproject.toml`, `torch`/CUDA, `google-genai` |
+| **Scientific Sim & HPC** | [scientific-sim-and-hpc.md](./references/scientific-sim-and-hpc.md) | `warp-lang`/`taichi`/`jax`/`dolfinx`, `CMakeLists.txt`, `nvcc` |
 | **UE5 & VS2022 C++** | [ue5-and-cpp-vs2022.md](./references/ue5-and-cpp-vs2022.md) | `probe-local.js env`/`ue5`, `.uproject`, `*.Build.cs`, `vcpkg.json` |
+| **Game Engines & Format/RE Tools** | [game-engines-and-re-tools.md](./references/game-engines-and-re-tools.md) | `project.godot`, `ProjectVersion.txt`, `kaitai`/`lief`/`usd-core` |
 | **DCC, 3D Assets & ComfyUI** | [dcc-and-comfyui.md](./references/dcc-and-comfyui.md) | `probe-local.js env`, `blender_manifest.toml`, `pymxs`, `comfy_api` |
-| **Desktop Apps & IPC** | [desktop-app-frameworks-ipc.md](./references/desktop-app-frameworks-ipc.md) | `probe-local.js app "<appDir>"` (Qt6/CEF/Electron/WinUI/UIA) |
+| **Desktop Apps, IPC & CUA** | [desktop-app-frameworks-ipc.md](./references/desktop-app-frameworks-ipc.md), [cua-and-os-automation.md](./references/cua-and-os-automation.md) | `probe-local.js app "<appDir>"`, DPI awareness, `uiautomation` |
+| **Education & Curricula** | [edu-curriculum-and-edtech.md](./references/edu-curriculum-and-edtech.md) | `moe.gov.cn`/`pep.com.cn`/`neea.edu.cn`, `pykt`/`sympy` |
 | **Java & Modern Web/UI** | [java-and-web-ui.md](./references/java-and-web-ui.md) | `pom.xml`, `build.gradle*`, `package.json`, `tauri.conf.json` |
 | **Full-Stack DB, ORM, Auth & Testing** | [fullstack-db-and-testing.md](./references/fullstack-db-and-testing.md) | `prisma/`, `drizzle.config.*`, `alembic.ini`, `playwright.config.*`, `vitest.config.*` |
 | **Deployment & Ops** | [deploy-and-ops.md](./references/deploy-and-ops.md) | `Dockerfile`, `compose.yaml`, K8s, `nginx.conf`/`Caddyfile` |
