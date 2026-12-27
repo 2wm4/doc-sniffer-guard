@@ -1,0 +1,47 @@
+---
+name: doc-sniffer
+description: >-
+  Use this skill to prevent stale training-cutoff answers across two lanes:
+  (1) Fast Web Sniff for SOTA algorithms, academic papers, AI/LLM releases,
+  modern 3D methods, tech comparisons, and modern tech education; and (2) Full
+  Engineering Sniff to probe local manifests, SDKs/headers, installed tools,
+  desktop app frameworks, and real-time docs/breaking changes across any stack
+  (with on-demand packs for ML/Gemini, UE5/VS2022, DCC/ComfyUI, desktop IPC,
+  Java/Web UI, and ops).
+---
+
+# Doc Sniffer (`doc-sniffer` v1.6.0)
+
+Zero-hook, two-lane anti-obsolescence skill:
+- **Fast Web Sniff (Knowledge / Research / SOTA / Education)**: Skip local project scripts; run 1 focused `search_web` (or `sniff.js arxiv/hf/github`) to ground answers in current papers, models, methods, and best practices.
+- **Full Engineering Sniff (Code / SDKs / Engines / DCCs)**: Probe local ground truth first via `<plugin_dir>/skills/doc-sniffer/scripts/probe-local.js`, then verify cloud registries/docs via `sniff.js` and [universal-stack-protocol.md](./references/universal-stack-protocol.md) + on-demand packs below (0 tokens until read).
+
+## 1. Priority Chain (Level 0 - Level 3)
+- **Level 0 Online** ("联网查", "search docs"): force real-time lookup before answering or editing.
+- **Level 0 Offline** ("不要联网", "纯本地", "offline only"): forbid web/cloud calls; inspect local files & `probe-local.js` only.
+- **Level 1A — Fast Web Sniff**: SOTA algorithms, academic papers, AI/LLM releases/benchmarks, modern 3D/graphics methods, tech comparisons, or modern tech education/teaching -> run 1 targeted `search_web` (or `sniff.js arxiv/hf/github`) directly; do **not** run local project scripts.
+- **Level 1B — Full Engineering Sniff**: unfamiliar stacks, SemVer bumps, ML/Gemini APIs, UE5/VS2022, DCC/3D asset sourcing/ComfyUI, desktop app frameworks, deployment ops -> run the 5-phase workflow below.
+- **Level 2 JIT**: `AttributeError`, `ImportError`, UHT/UBT, missing symbols, failed UIA/IPC -> run `probe-local.js grep` + targeted reverse search.
+- **Level 3 Local Baseline (0 Search)**: timeless math, standard language built-ins, and private workspace logic -> proceed directly with zero lookup overhead.
+
+## 2. Domain Router (Load Only What Matches)
+Default for any unlisted stack (Rust, Go, C#/Unity, Godot, Houdini, Maya, Flutter, Terraform, internal SDKs): **[universal-stack-protocol.md](./references/universal-stack-protocol.md)**.
+
+| Stack / Domain | Reference Guide | First Local Check |
+| :--- | :--- | :--- |
+| **Any Unlisted Stack** | [universal-stack-protocol.md](./references/universal-stack-protocol.md) | `probe-local.js project "."`, `.agents/doc-sniffer.local.md` |
+| **ML Research & Gemini API** | [ml-research-and-genai.md](./references/ml-research-and-genai.md) | `pyproject.toml`, `torch`/CUDA, `google-genai` |
+| **UE5 & VS2022 C++** | [ue5-and-cpp-vs2022.md](./references/ue5-and-cpp-vs2022.md) | `probe-local.js env`/`ue5`, `.uproject`, `*.Build.cs`, `vcpkg.json` |
+| **DCC, 3D Assets & ComfyUI** | [dcc-and-comfyui.md](./references/dcc-and-comfyui.md) | `probe-local.js env`, `blender_manifest.toml`, `pymxs`, `comfy_api` |
+| **Desktop Apps & IPC** | [desktop-app-frameworks-ipc.md](./references/desktop-app-frameworks-ipc.md) | `probe-local.js app "<appDir>"` (Qt6/CEF/Electron/WinUI/UIA) |
+| **Java & Modern Web/UI** | [java-and-web-ui.md](./references/java-and-web-ui.md) | `pom.xml`, `build.gradle*`, `package.json`, `tauri.conf.json` |
+| **Deployment & Ops** | [deploy-and-ops.md](./references/deploy-and-ops.md) | `Dockerfile`, `compose.yaml`, K8s, `nginx.conf`/`Caddyfile` |
+| **Checklists & Queries** | [breaking-changes-guide.md](./references/breaking-changes-guide.md), [search-patterns.md](./references/search-patterns.md) | Pin versions & official `site:` hosts |
+
+## 3. 5-Phase Workflow (Level 1B)
+Always resolve `scripts/probe-local.js` and `scripts/sniff.js` relative to this `SKILL.md` directory (not the user workspace CWD):
+1. **Probe Local**: `node "<skill_dir>/scripts/probe-local.js" project "."` -> read `.agents/doc-sniffer.local.md` if found -> `probe-local.js grep "<Symbol>" "<SdkDir>"` / `ue5` / `env` / `app`.
+2. **Formulate**: pin version + official doc domain (`site:...`).
+3. **Sniff Cloud**: `node "<skill_dir>/scripts/sniff.js" <target> npm|pypi|maven|crates|nuget|go|pub|github|arxiv|hf` + `search_web`; call `browser` subagent **only** for JS-rendered docs or 3D asset catalogs. Pair cleanly with `3d-graphics-rigor`, `aaa-3d-art-lookdev`, and installed Marketplace plugins (`Context7`, `Gemini API`, `Scientific Literature`) when relevant.
+4. **Cross-Verify**: reject deprecated APIs, namespace moves, and stale app frameworks.
+5. **Implement**: hand verified facts/signatures cleanly into execution; report gaps if offline and unconfirmed locally.

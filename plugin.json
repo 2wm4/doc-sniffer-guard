@@ -1,0 +1,20 @@
+{
+  "name": "doc-sniffer-guard",
+  "displayName": "Doc Sniffer & Anti-Obsolescence Guard",
+  "version": "1.6.0",
+  "description": "Two-lane anti-obsolescence guard: Fast Web Sniff for SOTA algorithms, papers, AI/LLM releases, modern 3D methods, and modern tech education; plus Full Engineering Sniff with universal project/SDK probing, 10-source cloud sniffing, per-project overrides, and specialized DCC/UE5/ML/IPC/Web/Ops packs.",
+  "author": {
+    "name": "2wm4",
+    "url": "https://github.com/2wm4"
+  },
+  "homepage": "https://github.com/2wm4/doc-sniffer-guard",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/2wm4/doc-sniffer-guard.git"
+  },
+  "suggestedPrompts": [
+    "Sniff latest SOTA algorithms, arXiv papers, AI models, or modern 3D/software best practices before answering",
+    "Probe this project's stack, manifests, and local SDKs with doc-sniffer before editing",
+    "Verify UE5 headers, DCC APIs, desktop app frameworks, or unfamiliar language/tool breaking changes"
+  ]
+}
