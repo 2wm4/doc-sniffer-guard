@@ -9,15 +9,15 @@ Use this guide before writing or refactoring Unreal Engine 5 C++/Blueprint-expos
 Web snippets for UE4/UE5 frequently carry obsolete signatures. Always follow this order:
 
 1. **Discover Local Engine & Pin Project Modules**:
-   - Run `node scripts/probe-local.js env` to locate installed UE5 roots and confirm `Engine/Source` availability.
+   - Run `node "<skill_dir>/scripts/probe-local.js" env` to locate installed UE5 roots and confirm `Engine/Source` availability.
    - Read `<Project>.uproject` (`EngineAssociation`, enabled `Plugins`).
    - Read `Source/<Module>/<Module>.Build.cs` (`PublicDependencyModuleNames`, `PrivateDependencyModuleNames`, `IncludeOrderVersion`, `CppStandard`, `DefaultBuildSettings`).
 2. **Search Local Engine Headers Before Searching the Web**:
    - Use the built-in zero-dependency header probe (automatically uses `rg` if installed, otherwise uses Node's native `.h` scanner):
      ```powershell
-     node scripts/probe-local.js ue5 "<SymbolOrClass>" ["<UE5_Root>"]
+     node "<skill_dir>/scripts/probe-local.js" ue5 "<SymbolOrClass>" ["<UE5_Root>"]
      ```
-   - Or PowerShell native fallback: `Get-ChildItem "<UE5_Root>\Engine\Source" -Recurse -Filter *.h | Select-String -SimpleMatch "<Symbol>"`
+   - Avoid piping the entire `Engine\Source` tree into `Get-ChildItem | Select-String` on Windows without `rg`; always scope to a specific module subfolder (e.g., `Engine\Source\Runtime\Engine\Classes`) or use `probe-local.js ue5`.
    - Read the matched `.h` file with `read_file` to verify:
      - Exact class/method signature, constness, and `#include` path (`IWYU`).
      - `UE_DEPRECATED(...)` macros specifying the exact replacement API for that UE5 minor release.
@@ -44,7 +44,7 @@ Web snippets for UE4/UE5 frequently carry obsolete signatures. Always follow thi
 ## 2. Visual Studio 2022, MSVC (`v143`), CMake & `vcpkg`
 
 1. **Inspect Project & Toolchain First**:
-   - Run `node scripts/probe-local.js env` (checks `vswhere.exe`, `cmake`, `vcpkg`).
+   - Run `node "<skill_dir>/scripts/probe-local.js" env` (checks `vswhere.exe`, `cmake`, `vcpkg`).
    - Read `.sln`, `*.vcxproj` (`PlatformToolset`, `LanguageStandard`, `WindowsTargetPlatformVersion`), `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`.
    - Confirm whether MSVC `v143` (VS2022) builds with `/std:c++20` or `/std:c++latest` (`/Zc:__cplusplus`, `/utf-8`).
 2. **vcpkg & CMake Presets**:

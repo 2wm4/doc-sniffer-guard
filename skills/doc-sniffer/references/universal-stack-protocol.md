@@ -11,7 +11,7 @@ This protocol guarantees `doc-sniffer-guard` stays equally effective on **any fu
 Never guess the project's version or runtime. Run the universal project detector first:
 
 ```powershell
-node scripts/probe-local.js project "."
+node "<skill_dir>/scripts/probe-local.js" project "."
 ```
 
 It automatically identifies manifests across 15+ ecosystems (`package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`, `go.mod`, `*.csproj`, `Directory.Packages.props`, `pom.xml`, `build.gradle*`, `CMakeLists.txt`, `vcpkg.json`, `*.uproject`, `ProjectSettings/ProjectVersion.txt`, `project.godot`, `pubspec.yaml`, `composer.json`, `Gemfile`, `Dockerfile`, `compose.yaml`, `*.tf`) and checks whether a project-local override `.agents/doc-sniffer.local.md` exists.
@@ -19,9 +19,9 @@ It automatically identifies manifests across 15+ ecosystems (`package.json`, `py
 If the tool is an installed Windows desktop app or engine (even on non-standard drives like `E:\Projectsoftware\`), run:
 
 ```powershell
-node scripts/probe-local.js env "E:\Projectsoftware"
+node "<skill_dir>/scripts/probe-local.js" env "E:\Projectsoftware"
 # Or inspect a specific desktop app's runtime framework (Qt6 / Electron / CEF / WinUI / .NET / Win32):
-node scripts/probe-local.js app "<AppInstallDir>"
+node "<skill_dir>/scripts/probe-local.js" app "<AppInstallDir>"
 ```
 
 ---
@@ -31,7 +31,7 @@ node scripts/probe-local.js app "<AppInstallDir>"
 Local installed code is the highest-authority ground truth for the exact version on this machine. Use the zero-`rg` universal symbol scanner:
 
 ```powershell
-node scripts/probe-local.js grep "<SymbolOrClass>" "<LocalSdkOrLibDir>" --ext=.h,.hpp,.py,.pyi,.cs,.rs,.go,.ts,.d.ts,.gd,.dart
+node "<skill_dir>/scripts/probe-local.js" grep "<SymbolOrClass>" "<LocalSdkOrLibDir>" --ext=.h,.hpp,.py,.pyi,.cs,.rs,.go,.ts,.d.ts,.gd,.dart
 ```
 
 Where to look by ecosystem:
@@ -51,16 +51,16 @@ Use the 10-source cloud probe (`scripts/sniff.js`) matching the discovered ecosy
 
 | Ecosystem | CLI Command | Authoritative Source |
 | :--- | :--- | :--- |
-| **JavaScript / TS** | `node scripts/sniff.js <pkg> npm` | `registry.npmjs.org` (fallback `npmmirror`) |
-| **Python** | `node scripts/sniff.js <pkg> pypi` | `pypi.org/pypi/<pkg>/json` |
-| **Java / Kotlin** | `node scripts/sniff.js <group:artifact> maven` | `repo1.maven.org` `maven-metadata.xml` |
-| **Rust** | `node scripts/sniff.js <crate> crates` | `crates.io/api/v1/crates/<crate>` |
-| **C# / .NET / Unity** | `node scripts/sniff.js <PkgId> nuget` | `api.nuget.org/v3-flatcontainer` |
-| **Go** | `node scripts/sniff.js <module/path> go` | `proxy.golang.org/.../@latest` |
-| **Dart / Flutter** | `node scripts/sniff.js <pkg> pub` | `pub.dev/api/packages/<pkg>` |
-| **Any Open-Source Tool / Repo** | `node scripts/sniff.js <owner/repo> github` | GitHub REST API (repo + latest release/tags) |
-| **Research Papers** | `node scripts/sniff.js "<topic_or_id>" arxiv` | `export.arxiv.org/api/query` |
-| **AI / ML Models** | `node scripts/sniff.js "<org/model>" hf` | `huggingface.co/api/models` |
+| **JavaScript / TS** | `node "<skill_dir>/scripts/sniff.js" <pkg> npm` | `registry.npmjs.org` (fallback `npmmirror`) |
+| **Python** | `node "<skill_dir>/scripts/sniff.js" <pkg> pypi` | `pypi.org/pypi/<pkg>/json` |
+| **Java / Kotlin** | `node "<skill_dir>/scripts/sniff.js" <group:artifact> maven` | `repo1.maven.org` `maven-metadata.xml` |
+| **Rust** | `node "<skill_dir>/scripts/sniff.js" <crate> crates` | `crates.io/api/v1/crates/<crate>` |
+| **C# / .NET / Unity** | `node "<skill_dir>/scripts/sniff.js" <PkgId> nuget` | `api.nuget.org/v3-flatcontainer` |
+| **Go** | `node "<skill_dir>/scripts/sniff.js" <module/path> go` | `proxy.golang.org/.../@latest` |
+| **Dart / Flutter** | `node "<skill_dir>/scripts/sniff.js" <pkg> pub` | `pub.dev/api/packages/<pkg>` |
+| **Any Open-Source Tool / Repo** | `node "<skill_dir>/scripts/sniff.js" <owner/repo> github` | GitHub REST API (repo + latest release/tags) |
+| **Research Papers** | `node "<skill_dir>/scripts/sniff.js" "<topic_or_id>" arxiv` | `export.arxiv.org/api/query` |
+| **AI / ML Models** | `node "<skill_dir>/scripts/sniff.js" "<org/model>" hf` | `huggingface.co/api/models` |
 
 Then run `search_web` using the **official documentation host** returned by `sniff.js` or the project's homepage (e.g., `site:<official-host> "<version>" "<symbol>" OR "breaking changes" OR "migration"`). Only delegate to `browser` when the official doc site is JS-rendered and `search_web` cannot retrieve the signature.
 

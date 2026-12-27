@@ -49,7 +49,7 @@ Use this checklist during **Phase 4 (Cross-Verification)** to systematically det
 ## 2. 元判据 2: 异构系统跨边界协议与桌面框架演进 (Cross-Boundary Wire, Desktop Frameworks & IPC)
 
 - **Desktop App Framework Rewrites**:
-  - Never assume a Windows desktop app still uses its 2020–2022 UI stack. Run `node scripts/probe-local.js app "<AppInstallDir>"` to verify whether it migrated from Win32/DUILib/Electron to **Qt 6**, CEF, WebView2, or WinUI 3 before writing UIA/IPC code.
+  - Never assume a Windows desktop app still uses its 2020–2022 UI stack. Run `node "<skill_dir>/scripts/probe-local.js" app "<AppInstallDir>"` to verify whether it migrated from Win32/DUILib/Electron to **Qt 6**, CEF, WebView2, or WinUI 3 before writing UIA/IPC code.
 - **Socket / IPC Protocol Changes**:
   - Verify binary packet headers, framing, endianness, and JSON/Protobuf/gRPC wire schemas.
   - Python <-> C++/UE5/DCC IPC: never block the UE5 Game Thread on synchronous socket/pipe calls (`AsyncTask` / `UE::Tasks::Launch`).
@@ -72,7 +72,7 @@ Use this checklist during **Phase 4 (Cross-Verification)** to systematically det
 
 - **Modern Generative, Multimodal & LLM Pipelines**:
   - New model architectures (e.g., `FluxPipeline`, `WanPipeline`, `Qwen2_5_VLForConditionalGeneration`, `DeepSeekV3`, new Gemini model IDs) frequently introduce or rename kwargs (`guidance_scale`, `max_sequence_length`, `thinking_config`, `joint_attention_kwargs`).
-  - Always run `node scripts/sniff.js <target> hf|arxiv|github` or `search_web` before invoking `.from_pretrained()` or API endpoints.
+  - Always run `node "<skill_dir>/scripts/sniff.js" <target> hf|arxiv|github` or `search_web` before invoking `.from_pretrained()` or API endpoints.
 
 ---
 
@@ -80,5 +80,5 @@ Use this checklist during **Phase 4 (Cross-Verification)** to systematically det
 
 - When an error occurs at compile time, UHT/UBT, or runtime:
   - `AttributeError: module 'x' has no attribute 'y'` / `ImportError: cannot import name 'y' from 'x'`: check release changelogs for symbol relocation or submodule split.
-  - Missing UE5 symbol / deprecation warning: run `node scripts/probe-local.js ue5 "<Symbol>"` and inspect `UE_DEPRECATED(...)` in local headers first.
+  - Missing UE5 symbol / deprecation warning: run `node "<skill_dir>/scripts/probe-local.js" ue5 "<Symbol>"` and inspect `UE_DEPRECATED(...)` in local headers first.
   - Reverse query: `site:<official-docs> "<symbol>" renamed OR removed OR moved`.

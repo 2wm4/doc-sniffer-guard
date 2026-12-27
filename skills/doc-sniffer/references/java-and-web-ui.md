@@ -8,7 +8,7 @@ Use this guide when developing Java backends/desktop UIs, Maven/Gradle builds, o
 
 1. **Inspect Build Manifests & Toolchain First**:
    - Read `pom.xml`, `build.gradle` / `build.gradle.kts`, `gradle/libs.versions.toml`, `settings.gradle*`, and `module-info.java`.
-   - Use `node scripts/sniff.js <groupId:artifactId> maven` to look up exact latest Maven Central versions before adding or upgrading dependencies.
+   - Use `node "<skill_dir>/scripts/sniff.js" <groupId:artifactId> maven` to look up exact latest Maven Central versions before adding or upgrading dependencies.
 2. **Spring Boot 3+ / Jakarta EE Migration**:
    - All `javax.servlet.*`, `javax.persistence.*`, `javax.validation.*`, `javax.annotation.*` packages moved to **`jakarta.*`** in Spring Boot 3+ / Jakarta EE 9+.
    - Spring Security 6+ removed `WebSecurityConfigurerAdapter` and chained `antMatchers(...)` -> use `SecurityFilterChain` `@Bean` + `authorizeHttpRequests(...)` + `requestMatchers(...)` with Lambda DSL.
@@ -24,7 +24,7 @@ Use this guide when developing Java backends/desktop UIs, Maven/Gradle builds, o
 
 ## 2. Modern Web & Desktop UI Frameworks
 
-Always inspect `package.json` and lockfiles first, and check latest package releases with `node scripts/sniff.js <pkg> npm`:
+Always inspect `package.json` and lockfiles first, and check latest package releases with `node "<skill_dir>/scripts/sniff.js" <pkg> npm`:
 
 - **React 19**: No `defaultProps`/`propTypes` on function components; `useActionState` replaces `useFormState`; `ref` passed directly as prop without `forwardRef`.
 - **Next.js 15+**: `cookies()`, `headers()`, `params`, and `searchParams` are async Promises (`await params`); `fetch` defaults to uncached (`no-store`).

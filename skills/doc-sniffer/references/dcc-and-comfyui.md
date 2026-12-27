@@ -2,7 +2,7 @@
 
 Use this guide when writing scripts, plugins, bridges, 3D asset sourcing/repair workflows, ComfyUI custom nodes, or custom LLM-driven AI drawing architectures across **Blender**, **3ds Max**, **Daz Studio**, and **ComfyUI**.
 
-First run `node scripts/probe-local.js env` to verify installed local versions before emitting code.
+First run `node "<skill_dir>/scripts/probe-local.js" env` to verify installed local versions before emitting code.
 
 ---
 
@@ -69,13 +69,13 @@ When searching online for high-quality reference 3D models, textures, or rigs to
 ## 5. ComfyUI & Custom LLM-Driven AI Drawing Architectures
 
 1. **Inspect Installed ComfyUI Version & Existing Nodes First**:
-   - Run `node scripts/probe-local.js env` or inspect `<ComfyUI>/comfy_api/` vs `nodes.py`, and check live upstream changes with `node scripts/sniff.js comfyanonymous/ComfyUI github`.
+   - Run `node "<skill_dir>/scripts/probe-local.js" env` or inspect `<ComfyUI>/comfy_api/` vs `nodes.py`, and check live upstream changes with `node "<skill_dir>/scripts/sniff.js" comfyanonymous/ComfyUI github`.
 2. **ComfyUI Custom Nodes: Classic Dict vs V3 Schema**:
    - **Classic**: `NODE_CLASS_MAPPINGS`, `NODE_DISPLAY_NAME_MAPPINGS`, `INPUT_TYPES` (`"required"`, `"optional"`, `"hidden"`), `RETURN_TYPES`, `FUNCTION`, `CATEGORY`, `OUTPUT_NODE`, `IS_CHANGED`.
    - **V3 Schema (`comfy_api.latest`)**: `ComfyExtension`, `io.ComfyNode`, typed `define_schema()` (`io.Schema(...)`) and `execute()` classmethods; verify against the target ComfyUI commit before mixing classic and V3 patterns.
    - **Server Routes & WebSocket**: `PromptServer.instance.routes` (`aiohttp.web` async handlers), `/prompt`, `/history/{id}`, `/upload/image`, `/view`, `/ws?clientId=...`. Frontend extensions migrated to Vite/Vue/TS (`app.registerExtension`).
 3. **Building a Custom LLM-Driven ComfyUI-Like AI Drawing System**:
-   - **Execution Engine Sniffing**: Check live ComfyUI core graph execution & caching (`comfy_execution/graph.py`, `execution.py`, lazy evaluation, dynamic subgraphs) and latest `huggingface/diffusers` pipelines (`node scripts/sniff.js huggingface/diffusers github` + `node scripts/sniff.js "<model>" hf`) before designing your own DAG runner.
-   - **Node-Graph UI Libraries**: Verify current major versions via `node scripts/sniff.js <pkg> npm` for `@xyflow/react` (React Flow v12+, renamed from `reactflow`), `@vue-flow/core`, or `litegraph.js`.
+   - **Execution Engine Sniffing**: Check live ComfyUI core graph execution & caching (`comfy_execution/graph.py`, `execution.py`, lazy evaluation, dynamic subgraphs) and latest `huggingface/diffusers` pipelines (`node "<skill_dir>/scripts/sniff.js" huggingface/diffusers github` + `node "<skill_dir>/scripts/sniff.js" "<model>" hf`) before designing your own DAG runner.
+   - **Node-Graph UI Libraries**: Verify current major versions via `node "<skill_dir>/scripts/sniff.js" <pkg> npm` for `@xyflow/react` (React Flow v12+, renamed from `reactflow`), `@vue-flow/core`, or `litegraph.js`.
    - **LLM-to-Graph Compilation**: Enforce typed graph JSON schemas (Pydantic v2 / JSON Schema), explicit node port type compatibility checks, and dry-run topological cycle/VRAM validation before queueing GPU inference.
    - Query: `site:docs.comfy.org "<topic>"` or `site:github.com/comfyanonymous/ComfyUI "<symbol>"`

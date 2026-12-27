@@ -11,7 +11,7 @@ Modern desktop applications undergo complete architectural rewrites across major
 Always run the read-only local fingerprinter **before** writing any integration or automation code:
 
 ```powershell
-node scripts/probe-local.js app "<AppInstallDir>"
+node "<skill_dir>/scripts/probe-local.js" app "<AppInstallDir>"
 ```
 
 Check:

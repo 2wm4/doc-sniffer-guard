@@ -1,6 +1,6 @@
 # Precision Search Patterns for Meta-Heuristic Document Sniffing
 
-When sniffing technical documentation, papers, or assets, avoid generic search queries that return outdated tutorials or SEO spam. Combine `scripts/probe-local.js` (local ground truth), `scripts/sniff.js` (6-source cloud API probe), and precision `site:` queries pinned to the discovered version.
+When sniffing technical documentation, papers, or assets, avoid generic search queries that return outdated tutorials or SEO spam. Combine `scripts/probe-local.js` (local ground truth), `scripts/sniff.js` (10-source cloud API probe), and precision `site:` queries pinned to the discovered version.
 
 ---
 
@@ -27,15 +27,15 @@ site:<official-docs> "pymxs" OR "EnhancedInput" OR "Interchange" OR "BlueprintCa
 
 ### Meta 4: Post-Cutoff Entities, ML Papers & Frontier Models
 ```text
-node scripts/sniff.js "<topic_or_id>" arxiv
-node scripts/sniff.js "<model_or_query>" hf
-node scripts/sniff.js <owner/repo> github
+node "<skill_dir>/scripts/sniff.js" "<topic_or_id>" arxiv
+node "<skill_dir>/scripts/sniff.js" "<model_or_query>" hf
+node "<skill_dir>/scripts/sniff.js" <owner/repo> github
 site:<official-docs> "<model_or_sdk_name>" "pipeline" OR "from_pretrained" OR "generate_content"
 ```
 
 ### Meta 5: JIT Reactive Fallback (Errors & UHT/UBT/Build Breakage)
 ```text
-node scripts/probe-local.js ue5 "<Symbol>"
+node "<skill_dir>/scripts/probe-local.js" ue5 "<Symbol>"
 site:<official-docs> "<error_or_symbol>" "renamed" OR "moved to" OR "removed" OR "UE_DEPRECATED"
 ```
 
@@ -45,7 +45,7 @@ site:<official-docs> "<error_or_symbol>" "renamed" OR "moved to" OR "removed" OR
 
 | Ecosystem / Pillar | Documentation / Source Domain | Example Meta-Query / CLI Probe |
 | :--- | :--- | :--- |
-| **ML Papers & Frontier Repos** | `arxiv.org`, `huggingface.co/docs`, `github.com` | `node scripts/sniff.js "flow matching" arxiv` / `node scripts/sniff.js <org/repo> github` |
+| **ML Papers & Frontier Repos** | `arxiv.org`, `huggingface.co/docs`, `github.com` | `node "<skill_dir>/scripts/sniff.js" "flow matching" arxiv` / `node "<skill_dir>/scripts/sniff.js" <org/repo> github` |
 | **Google Gemini API (`google-genai`)** | `ai.google.dev/gemini-api/docs`, `googleapis.github.io/python-genai` | `site:ai.google.dev/gemini-api/docs "google-genai" OR "Interactions API" OR "Live API"` |
 | **PyTorch / Diffusers / vLLM** | `pytorch.org/docs`, `huggingface.co/docs/diffusers`, `docs.vllm.ai` | `site:huggingface.co/docs/diffusers "<Pipeline>" from_pretrained` |
 | **Unreal Engine 5 (C++/BP/Twin)** | `dev.epicgames.com/documentation/en-us/unreal-engine` | `site:dev.epicgames.com/documentation/en-us/unreal-engine "Interchange" OR "Niagara" 5.5` |

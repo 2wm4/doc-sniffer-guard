@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * probe-local.js (v1.5.0)
+ * probe-local.js (v1.7.0)
  *
  * Universal, read-only local project detector, SDK/source symbol finder, installed
  * software/toolchain inventory, and Windows desktop app framework fingerprinter.
@@ -145,6 +145,7 @@ function discoverUe5Roots(extraRoots = []) {
 function queryWindowsInstalledApps() {
   if (process.platform !== 'win32') return [];
   const psScript = [
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;",
     "$paths = @('HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*');",
     "$re = '(?i)(Blender|3ds Max|DAZ Studio|Maya|Houdini|ZBrush|Substance|Unity|Godot|Unreal|CUDA|Qt |Android Studio|JetBrains|CMake|ComfyUI|Flutter|Rust|Go Programming|\\.NET SDK|OpenJDK|Temurin)';",
     "$items = Get-ItemProperty $paths -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and ($_.DisplayName -match $re) } | Select-Object DisplayName, DisplayVersion, InstallLocation | Sort-Object DisplayName -Unique;",
@@ -206,7 +207,15 @@ function probeEnv(cliExtraDirs = []) {
   ];
   for (const [bin, args] of cliChecks) {
     const res = runCmd(bin, args);
-    const ver = res && res.output ? firstLine(res.output) : 'not found';
+    let ver = 'not found';
+    if (res && res.output) {
+      const fl = firstLine(res.output);
+      if (bin === 'python' && /Microsoft Store|was not found/i.test(res.output)) {
+        ver = 'not found (Windows Store stub)';
+      } else if (res.status === 0 || (bin === 'java' && /version/i.test(fl))) {
+        ver = fl;
+      }
+    }
     console.log(`  ${bin.padEnd(8)}: ${ver}`);
   }
 
@@ -237,16 +246,54 @@ function probeEnv(cliExtraDirs = []) {
     }
   }
 
-  console.log('\n[DCC Tools & Engines (Standard + Extra Roots)]');
-  const dccParents = [
+  // Query Windows Registry first so custom drive installs (e.g. D:\projectSoftware\Blender / 3DMax) feed into DCC detection!
+  const regApps = queryWindowsInstalledApps();
+  const regLocDirs = [];
+  for (const a of regApps) {
+    if (a.InstallLocation && typeof a.InstallLocation === 'string') {
+      const cleanLoc = a.InstallLocation.trim().replace(/^"+|"+$/g, '');
+      if (safeExists(cleanLoc)) {
+        regLocDirs.push(cleanLoc);
+        const parentDir = path.dirname(cleanLoc);
+        if (parentDir && parentDir !== cleanLoc && safeExists(parentDir)) {
+          regLocDirs.push(parentDir);
+        }
+      }
+    }
+  }
+
+  console.log('\n[DCC Tools & Engines (Standard + Registry + Extra Roots)]');
+  const dccParents = [...new Set([
     'C:\\Program Files\\Blender Foundation', 'D:\\Blender Foundation', 'D:\\Program Files\\Blender Foundation',
     'C:\\Program Files\\Autodesk', 'D:\\Autodesk', 'D:\\Program Files\\Autodesk',
     'C:\\Program Files\\DAZ 3D', 'D:\\DAZ 3D', 'D:\\Program Files\\DAZ 3D',
     ...extraRoots,
-  ];
+    ...regLocDirs,
+  ])];
   const blenders = discoverMatchingDirs(dccParents, /^Blender/i);
-  const maxes = discoverMatchingDirs(dccParents, /^3ds Max/i);
+  const maxes = discoverMatchingDirs(dccParents, /^3ds Max|^3DMax/i);
   const dazes = discoverMatchingDirs(dccParents, /^DAZStudio|^Daz/i);
+
+  // Also merge direct Registry matches when InstallLocation itself holds the binary (e.g., D:\projectSoftware\ -> blender.exe)
+  function mergeRegDcc(list, nameRe, exeNames) {
+    const seen = new Set(list.map((x) => path.resolve(x.path).toLowerCase()));
+    for (const a of regApps) {
+      if (!nameRe.test(a.DisplayName || '')) continue;
+      const loc = (a.InstallLocation || '').trim().replace(/^"+|"+$/g, '');
+      if (!loc || !safeExists(loc)) continue;
+      const absLoc = path.resolve(loc);
+      const hasExe = exeNames.some((exe) => safeExists(path.join(absLoc, exe)));
+      const label = `${a.DisplayName}${a.DisplayVersion ? ` ${a.DisplayVersion}` : ''}`;
+      if (hasExe && !seen.has(absLoc.toLowerCase())) {
+        seen.add(absLoc.toLowerCase());
+        list.push({ name: label, path: absLoc });
+      }
+    }
+  }
+  mergeRegDcc(blenders, /Blender/i, ['blender.exe']);
+  mergeRegDcc(maxes, /3ds Max/i, ['3dsmax.exe']);
+  mergeRegDcc(dazes, /DAZ Studio/i, ['DAZStudio.exe', 'DAZStudio6.exe']);
+
   console.log(`  Blender:    ${blenders.length ? blenders.map((b) => `${b.name} (${b.path})`).join('; ') : 'not detected in scanned dirs'}`);
   if (maxes.length) {
     const formatted = maxes.map((m) => {
@@ -260,8 +307,6 @@ function probeEnv(cliExtraDirs = []) {
   }
   console.log(`  Daz Studio: ${dazes.length ? dazes.map((d) => `${d.name} (${d.path})`).join('; ') : 'not detected in scanned dirs'}`);
 
-  // Windows Registry Read-Only Inventory (catches custom drive installs like E:\Projectsoftware\...)
-  const regApps = queryWindowsInstalledApps();
   if (regApps.length > 0) {
     console.log(`\n[Windows Registry Dev/3D/Engine Software (${regApps.length} matched)]`);
     for (const a of regApps.slice(0, 25)) {
@@ -322,155 +367,206 @@ function probeProject(dirArg) {
     return topEntries.filter((e) => e.isFile() && re.test(e.name)).map((e) => e.name);
   }
 
-  // 1. Node / JS / TS
-  if (hasFile('package.json')) {
-    manifests.push('package.json');
-    recommendedSniff.add('npm');
-    recommendedGuides.add('java-and-web-ui.md');
-    let detail = 'Node / JS / TS';
-    try {
-      const pkg = JSON.parse(safeReadText(path.join(projectDir, 'package.json')));
-      const deps = Object.assign({}, pkg.dependencies, pkg.devDependencies);
-      const notable = ['react', 'next', 'vue', 'vite', 'tailwindcss', 'electron', '@tauri-apps/api', '@google/genai', '@xyflow/react']
-        .filter((k) => deps[k])
-        .map((k) => `${k}@${deps[k]}`);
-      if (notable.length) detail += ` (${notable.join(', ')})`;
-    } catch {}
-    stacks.push(detail);
+  // Scan root + common depth-1/depth-2 monorepo subdirs (frontend/, backend/, apps/*, packages/*, Plugins/*)
+  const scanDirs = [{ dir: projectDir, prefix: '' }];
+  const monoContainers = new Set(['apps', 'packages', 'services', 'plugins']);
+  const monoLeafs = new Set(['frontend', 'backend', 'client', 'server', 'web', 'api', 'app']);
+  for (const ent of topEntries) {
+    if (!ent.isDirectory()) continue;
+    const low = ent.name.toLowerCase();
+    const subPath = path.join(projectDir, ent.name);
+    if (monoLeafs.has(low)) {
+      scanDirs.push({ dir: subPath, prefix: `${ent.name}/` });
+    } else if (monoContainers.has(low)) {
+      for (const child of safeReaddir(subPath).slice(0, 12)) {
+        if (child.isDirectory() && !child.name.startsWith('.')) {
+          scanDirs.push({ dir: path.join(subPath, child.name), prefix: `${ent.name}/${child.name}/` });
+        }
+      }
+    }
   }
 
-  // 2. Python / ML / ComfyUI
-  if (hasFile('pyproject.toml') || hasFile('requirements.txt') || hasFile('environment.yml') || hasFile('uv.lock')) {
-    const pyFiles = ['pyproject.toml', 'requirements.txt', 'environment.yml', 'uv.lock'].filter(hasFile);
-    manifests.push(...pyFiles);
-    recommendedSniff.add('pypi');
-    let detail = 'Python';
-    const pyText = safeReadText(path.join(projectDir, 'pyproject.toml')) + '\n' + safeReadText(path.join(projectDir, 'requirements.txt'));
-    if (/torch|diffusers|transformers|vllm|google-genai|triton/i.test(pyText)) {
-      detail += ' (ML / GenAI)';
-      recommendedGuides.add('ml-research-and-genai.md');
+  const hasUprojectRoot = matchingFiles(/\.uproject$/i).length > 0;
+
+  for (const { dir: curDir, prefix } of scanDirs) {
+    const entries = curDir === projectDir ? topEntries : safeReaddir(curDir);
+    const names = new Set(entries.map((e) => e.name.toLowerCase()));
+    const hasF = (n) => names.has(n.toLowerCase());
+    const matchF = (re) => entries.filter((e) => e.isFile() && re.test(e.name)).map((e) => e.name);
+
+    // 1. Node / JS / TS + Full-Stack DB/ORM/Testing detection
+    if (hasF('package.json')) {
+      manifests.push(`${prefix}package.json`);
+      recommendedSniff.add('npm');
+      let detail = `${prefix ? `[${prefix.slice(0, -1)}] ` : ''}Node / JS / TS`;
+      try {
+        const pkg = JSON.parse(safeReadText(path.join(curDir, 'package.json')));
+        const deps = Object.assign({}, pkg.dependencies, pkg.devDependencies);
+        const uiDeps = ['react', 'next', 'vue', 'vite', 'tailwindcss', 'electron', '@tauri-apps/api', '@xyflow/react'];
+        const fsDeps = ['prisma', '@prisma/client', 'drizzle-orm', 'pg', 'mongoose', 'next-auth', 'better-auth', '@playwright/test', 'vitest', 'jest', '@google/genai'];
+        if (uiDeps.some((k) => deps[k])) recommendedGuides.add('java-and-web-ui.md');
+        if (fsDeps.some((k) => deps[k]) || safeExists(path.join(curDir, 'prisma')) || matchF(/^drizzle\.config\./i).length > 0 || matchF(/^playwright\.config\./i).length > 0) {
+          recommendedGuides.add('fullstack-db-and-testing.md');
+        }
+        if (deps['@google/genai']) recommendedGuides.add('ml-research-and-genai.md');
+        const notable = [...uiDeps, ...fsDeps].filter((k) => deps[k]).slice(0, 8).map((k) => `${k}@${deps[k]}`);
+        if (notable.length) detail += ` (${notable.join(', ')})`;
+        if (!recommendedGuides.has('java-and-web-ui.md') && !recommendedGuides.has('fullstack-db-and-testing.md')) {
+          recommendedGuides.add('java-and-web-ui.md');
+        }
+      } catch {
+        recommendedGuides.add('java-and-web-ui.md');
+      }
+      stacks.push(detail);
     }
-    if (safeExists(path.join(projectDir, 'comfy_api')) || /NODE_CLASS_MAPPINGS|comfy_api/i.test(pyText)) {
-      detail += ' + ComfyUI';
+
+    // 2. Python / ML / Full-Stack / ComfyUI
+    if (hasF('pyproject.toml') || hasF('requirements.txt') || hasF('environment.yml') || hasF('uv.lock')) {
+      const pyFiles = ['pyproject.toml', 'requirements.txt', 'environment.yml', 'uv.lock'].filter(hasF);
+      manifests.push(...pyFiles.map((f) => `${prefix}${f}`));
+      recommendedSniff.add('pypi');
+      let detail = `${prefix ? `[${prefix.slice(0, -1)}] ` : ''}Python`;
+      const pyText = safeReadText(path.join(curDir, 'pyproject.toml')) + '\n' + safeReadText(path.join(curDir, 'requirements.txt'));
+      if (/torch|diffusers|transformers|vllm|google-genai|triton/i.test(pyText)) {
+        detail += ' (ML / GenAI)';
+        recommendedGuides.add('ml-research-and-genai.md');
+      }
+      if (/fastapi|sqlalchemy|alembic|django|psycopg|pytest|playwright/i.test(pyText) || hasF('alembic.ini')) {
+        detail += ' (Full-Stack/DB)';
+        recommendedGuides.add('fullstack-db-and-testing.md');
+      }
+      if (safeExists(path.join(curDir, 'comfy_api')) || /NODE_CLASS_MAPPINGS|comfy_api/i.test(pyText)) {
+        detail += ' + ComfyUI';
+        recommendedGuides.add('dcc-and-comfyui.md');
+      }
+      stacks.push(detail);
+    }
+
+    // Subdirs stop here unless they contain UE5/Blender plugins
+    if (prefix) {
+      if (hasF('blender_manifest.toml')) {
+        manifests.push(`${prefix}blender_manifest.toml`);
+        recommendedGuides.add('dcc-and-comfyui.md');
+        stacks.push(`[${prefix.slice(0, -1)}] Blender 4.2+ Extension`);
+      }
+      continue;
+    }
+
+    // 3. Rust
+    if (hasF('Cargo.toml')) {
+      manifests.push('Cargo.toml');
+      recommendedSniff.add('crates');
+      recommendedGuides.add('universal-stack-protocol.md');
+      const txt = safeReadText(path.join(curDir, 'Cargo.toml'));
+      const ed = (txt.match(/^\s*edition\s*=\s*"([^"]+)"/m) || [])[1];
+      stacks.push(`Rust${ed ? ` (edition ${ed})` : ''}`);
+    }
+
+    // 4. Go
+    if (hasF('go.mod')) {
+      manifests.push('go.mod');
+      recommendedSniff.add('go');
+      recommendedGuides.add('universal-stack-protocol.md');
+      const txt = safeReadText(path.join(curDir, 'go.mod'));
+      const gv = (txt.match(/^\s*go\s+([0-9.]+)/m) || [])[1];
+      stacks.push(`Go${gv ? ` (${gv})` : ''}`);
+    }
+
+    // 5. Java / Kotlin (Maven / Gradle)
+    if (hasF('pom.xml') || hasF('build.gradle') || hasF('build.gradle.kts')) {
+      const jFiles = ['pom.xml', 'build.gradle', 'build.gradle.kts'].filter(hasF);
+      manifests.push(...jFiles);
+      recommendedSniff.add('maven');
+      recommendedGuides.add('java-and-web-ui.md');
+      stacks.push('Java / Kotlin (Maven/Gradle)');
+    }
+
+    // 6. Unreal Engine 5 (check BEFORE .NET/.sln so UE5 .sln is NEVER misclassified as C#/NuGet!)
+    const uprojects = matchF(/\.uproject$/i);
+    if (uprojects.length > 0) {
+      manifests.push(...uprojects);
+      recommendedGuides.add('ue5-and-cpp-vs2022.md');
+      let assoc = '';
+      try {
+        const uo = JSON.parse(safeReadText(path.join(curDir, uprojects[0])));
+        assoc = uo.EngineAssociation || '';
+      } catch {}
+      stacks.push(`Unreal Engine${assoc ? ` (${assoc})` : ''}`);
+    }
+
+    // 7. C# / .NET / Unity (suppress bare .sln when .uproject exists!)
+    const csprojs = matchF(hasUprojectRoot ? /\.(csproj|fsproj)$/i : /\.(csproj|fsproj|sln)$/i);
+    const unityVerFile = path.join(curDir, 'ProjectSettings', 'ProjectVersion.txt');
+    if (csprojs.length > 0 || hasF('Directory.Packages.props') || safeExists(unityVerFile)) {
+      manifests.push(...csprojs);
+      if (hasF('Directory.Packages.props')) manifests.push('Directory.Packages.props');
+      recommendedSniff.add('nuget');
+      recommendedGuides.add('universal-stack-protocol.md');
+      if (safeExists(unityVerFile)) {
+        manifests.push('ProjectSettings/ProjectVersion.txt');
+        const uv = (safeReadText(unityVerFile).match(/m_EditorVersion:\s*(\S+)/) || [])[1];
+        stacks.push(`Unity / C#${uv ? ` (${uv})` : ''}`);
+      } else {
+        stacks.push('.NET / C#');
+      }
+    }
+
+    // 8. Godot
+    if (hasF('project.godot')) {
+      manifests.push('project.godot');
+      recommendedGuides.add('universal-stack-protocol.md');
+      const gt = safeReadText(path.join(curDir, 'project.godot'));
+      const feat = (gt.match(/config\/features=PackedStringArray\(([^)]+)\)/) || [])[1];
+      stacks.push(`Godot${feat ? ` (${feat})` : ''}`);
+    }
+
+    // 9. C / C++ / VS2022 / CMake / vcpkg
+    const cppFiles = ['CMakeLists.txt', 'CMakePresets.json', 'vcpkg.json'].filter(hasF).concat(matchF(/\.vcxproj$/i));
+    if (cppFiles.length > 0) {
+      manifests.push(...cppFiles);
+      recommendedGuides.add('ue5-and-cpp-vs2022.md');
+      stacks.push('C / C++ (CMake / VS2022 / vcpkg)');
+    }
+
+    // 10. Dart / Flutter
+    if (hasF('pubspec.yaml')) {
+      manifests.push('pubspec.yaml');
+      recommendedSniff.add('pub');
+      recommendedGuides.add('universal-stack-protocol.md');
+      stacks.push('Dart / Flutter');
+    }
+
+    // 11. Blender Extension / DCC
+    if (hasF('blender_manifest.toml')) {
+      manifests.push('blender_manifest.toml');
       recommendedGuides.add('dcc-and-comfyui.md');
+      stacks.push('Blender 4.2+ Extension');
     }
-    stacks.push(detail);
-  }
 
-  // 3. Rust
-  if (hasFile('Cargo.toml')) {
-    manifests.push('Cargo.toml');
-    recommendedSniff.add('crates');
-    recommendedGuides.add('universal-stack-protocol.md');
-    const txt = safeReadText(path.join(projectDir, 'Cargo.toml'));
-    const ed = (txt.match(/^\s*edition\s*=\s*"([^"]+)"/m) || [])[1];
-    stacks.push(`Rust${ed ? ` (edition ${ed})` : ''}`);
-  }
-
-  // 4. Go
-  if (hasFile('go.mod')) {
-    manifests.push('go.mod');
-    recommendedSniff.add('go');
-    recommendedGuides.add('universal-stack-protocol.md');
-    const txt = safeReadText(path.join(projectDir, 'go.mod'));
-    const gv = (txt.match(/^\s*go\s+([0-9.]+)/m) || [])[1];
-    stacks.push(`Go${gv ? ` (${gv})` : ''}`);
-  }
-
-  // 5. Java / Kotlin (Maven / Gradle)
-  if (hasFile('pom.xml') || hasFile('build.gradle') || hasFile('build.gradle.kts')) {
-    const jFiles = ['pom.xml', 'build.gradle', 'build.gradle.kts'].filter(hasFile);
-    manifests.push(...jFiles);
-    recommendedSniff.add('maven');
-    recommendedGuides.add('java-and-web-ui.md');
-    stacks.push('Java / Kotlin (Maven/Gradle)');
-  }
-
-  // 6. C# / .NET / Unity
-  const csprojs = matchingFiles(/\.(csproj|fsproj|sln)$/i);
-  const unityVerFile = path.join(projectDir, 'ProjectSettings', 'ProjectVersion.txt');
-  if (csprojs.length > 0 || hasFile('Directory.Packages.props') || safeExists(unityVerFile)) {
-    manifests.push(...csprojs);
-    if (hasFile('Directory.Packages.props')) manifests.push('Directory.Packages.props');
-    recommendedSniff.add('nuget');
-    recommendedGuides.add('universal-stack-protocol.md');
-    if (safeExists(unityVerFile)) {
-      manifests.push('ProjectSettings/ProjectVersion.txt');
-      const uv = (safeReadText(unityVerFile).match(/m_EditorVersion:\s*(\S+)/) || [])[1];
-      stacks.push(`Unity / C#${uv ? ` (${uv})` : ''}`);
-    } else {
-      stacks.push('.NET / C#');
+    // 12. PHP / Ruby / Terraform / Docker / Ops
+    if (hasF('composer.json')) {
+      manifests.push('composer.json');
+      recommendedGuides.add('universal-stack-protocol.md');
+      stacks.push('PHP (Composer)');
     }
-  }
-
-  // 7. Unreal Engine 5
-  const uprojects = matchingFiles(/\.uproject$/i);
-  if (uprojects.length > 0) {
-    manifests.push(...uprojects);
-    recommendedGuides.add('ue5-and-cpp-vs2022.md');
-    let assoc = '';
-    try {
-      const uo = JSON.parse(safeReadText(path.join(projectDir, uprojects[0])));
-      assoc = uo.EngineAssociation || '';
-    } catch {}
-    stacks.push(`Unreal Engine${assoc ? ` (${assoc})` : ''}`);
-  }
-
-  // 8. Godot
-  if (hasFile('project.godot')) {
-    manifests.push('project.godot');
-    recommendedGuides.add('universal-stack-protocol.md');
-    const gt = safeReadText(path.join(projectDir, 'project.godot'));
-    const feat = (gt.match(/config\/features=PackedStringArray\(([^)]+)\)/) || [])[1];
-    stacks.push(`Godot${feat ? ` (${feat})` : ''}`);
-  }
-
-  // 9. C / C++ / VS2022 / CMake / vcpkg
-  const cppFiles = ['CMakeLists.txt', 'CMakePresets.json', 'vcpkg.json'].filter(hasFile).concat(matchingFiles(/\.vcxproj$/i));
-  if (cppFiles.length > 0) {
-    manifests.push(...cppFiles);
-    recommendedGuides.add('ue5-and-cpp-vs2022.md');
-    stacks.push('C / C++ (CMake / VS2022 / vcpkg)');
-  }
-
-  // 10. Dart / Flutter
-  if (hasFile('pubspec.yaml')) {
-    manifests.push('pubspec.yaml');
-    recommendedSniff.add('pub');
-    recommendedGuides.add('universal-stack-protocol.md');
-    stacks.push('Dart / Flutter');
-  }
-
-  // 11. Blender Extension / DCC
-  if (hasFile('blender_manifest.toml')) {
-    manifests.push('blender_manifest.toml');
-    recommendedGuides.add('dcc-and-comfyui.md');
-    stacks.push('Blender 4.2+ Extension');
-  }
-
-  // 12. PHP / Ruby / Terraform / Docker / Ops
-  if (hasFile('composer.json')) {
-    manifests.push('composer.json');
-    recommendedGuides.add('universal-stack-protocol.md');
-    stacks.push('PHP (Composer)');
-  }
-  if (hasFile('Gemfile')) {
-    manifests.push('Gemfile');
-    recommendedGuides.add('universal-stack-protocol.md');
-    stacks.push('Ruby (Bundler)');
-  }
-  const tfFiles = matchingFiles(/\.tf$/i);
-  if (tfFiles.length > 0) {
-    manifests.push(tfFiles[0]);
-    recommendedGuides.add('deploy-and-ops.md');
-    recommendedGuides.add('universal-stack-protocol.md');
-    stacks.push('Terraform / IaC');
-  }
-  const opsFiles = ['Dockerfile', 'compose.yaml', 'docker-compose.yml', 'nginx.conf', 'Caddyfile'].filter(hasFile);
-  if (opsFiles.length > 0) {
-    manifests.push(...opsFiles);
-    recommendedGuides.add('deploy-and-ops.md');
-    stacks.push('Containers / Deployment Ops');
+    if (hasF('Gemfile')) {
+      manifests.push('Gemfile');
+      recommendedGuides.add('universal-stack-protocol.md');
+      stacks.push('Ruby (Bundler)');
+    }
+    const tfFiles = matchF(/\.tf$/i);
+    if (tfFiles.length > 0) {
+      manifests.push(tfFiles[0]);
+      recommendedGuides.add('deploy-and-ops.md');
+      recommendedGuides.add('universal-stack-protocol.md');
+      stacks.push('Terraform / IaC');
+    }
+    const opsFiles = ['Dockerfile', 'compose.yaml', 'docker-compose.yml', 'nginx.conf', 'Caddyfile'].filter(hasF);
+    if (opsFiles.length > 0) {
+      manifests.push(...opsFiles);
+      recommendedGuides.add('deploy-and-ops.md');
+      stacks.push('Containers / Deployment Ops');
+    }
   }
 
   // Optional project-local override file
@@ -515,6 +611,7 @@ function matchesExt(fileName, extSet) {
 function searchSourceNode(rootDir, symbol, extSet, maxHits) {
   const hits = [];
   const skipDirs = new Set([
+    'node_modules', '.turbo', '.pnpm-store', 'coverage', 'out',
     'thirdparty', 'intermediate', 'binaries', 'deriveddatacache', 'saved',
     '.git', '__pycache__', '.venv', 'venv', 'target', 'dist', 'build', 'obj', '.next', '.cache',
   ]);
@@ -573,13 +670,14 @@ function probeGrep(symbol, targetDir, extSet, maxHits, headingLabel = 'Universal
   console.log(`=== ${headingLabel}: '${symbol}' ===`);
   console.log(`Search Root: ${absRoot}`);
 
-  const hasRg = Boolean(runCmd('rg', ['--version']));
+  const rgCheck = runCmd('rg', ['--version']);
+  const hasRg = Boolean(rgCheck && rgCheck.status === 0);
   if (hasRg) {
-    const rgArgs = ['-n', '--fixed-strings', '--glob', '!**/ThirdParty/**', '--glob', '!**/.git/**', '--max-count', '5'];
+    const rgArgs = ['-n', '--fixed-strings', '--glob', '!**/node_modules/**', '--glob', '!**/ThirdParty/**', '--glob', '!**/.git/**', '--max-count', '5'];
     for (const ext of extSet) {
       rgArgs.push('--glob', `*${ext}`);
     }
-    rgArgs.push(symbol, absRoot);
+    rgArgs.push('--', symbol, absRoot);
     const res = runCmd('rg', rgArgs, 20000);
     const lines = (res?.output || '').split(/\r?\n/).filter(Boolean).slice(0, maxHits);
     console.log(`Engine:      rg (${lines.length} match(es) shown, cap=${maxHits})\n`);

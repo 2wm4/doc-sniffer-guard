@@ -1,23 +1,52 @@
 #!/usr/bin/env node
 /**
- * sniff.js (v1.5.0)
+ * sniff.js (v1.7.0)
  *
  * Zero-dependency 10-source cloud metadata & frontier probe CLI for doc-sniffer.
  * Supports: npm, pypi, maven (repo1 authoritative), crates (Rust), nuget (C#/.NET/Unity),
  *           go (Go modules), pub (Dart/Flutter), github, arxiv, hf (Hugging Face).
  *
  * Usage:
- *   node sniff.js <target> [npm|pypi|maven|crates|nuget|go|pub|github|arxiv|hf]
+ *   node sniff.js <target> [npm|pypi|maven|crates|nuget|go|pub|github|arxiv|hf] [--sort=relevance|date]
+ *   node sniff.js --type <source> <target> [--sort=relevance|date]
  */
 
 const http = require('http');
 const https = require('https');
 
-const USER_AGENT = 'Antigravity-DocSniffer/1.5 (https://github.com/antigravity)';
+const USER_AGENT = 'Antigravity-DocSniffer/1.7 (https://github.com/2wm4/doc-sniffer-guard)';
 const TIMEOUT_MS = 12000;
 const MAX_REDIRECTS = 5;
+const MAX_RESPONSE_BYTES = 5 * 1024 * 1024; // 5 MB safety cap
 
-function fetchText(url, extraHeaders = {}, redirectCount = 0) {
+const SOURCE_ALIASES = {
+  npm: 'npm',
+  pypi: 'pypi',
+  pip: 'pypi',
+  python: 'pypi',
+  maven: 'maven',
+  mvn: 'maven',
+  java: 'maven',
+  crates: 'crates',
+  cargo: 'crates',
+  rust: 'crates',
+  nuget: 'nuget',
+  dotnet: 'nuget',
+  csharp: 'nuget',
+  go: 'go',
+  golang: 'go',
+  pub: 'pub',
+  dart: 'pub',
+  flutter: 'pub',
+  github: 'github',
+  gh: 'github',
+  arxiv: 'arxiv',
+  paper: 'arxiv',
+  hf: 'hf',
+  huggingface: 'hf',
+};
+
+function fetchText(url, extraHeaders = {}, redirectCount = 0, timeoutMs = TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     let parsed;
     try {
@@ -31,7 +60,7 @@ function fetchText(url, extraHeaders = {}, redirectCount = 0) {
 
     const req = client.get(
       parsed,
-      { headers, timeout: TIMEOUT_MS },
+      { headers, timeout: timeoutMs },
       (res) => {
         if (
           res.statusCode >= 300 &&
@@ -40,8 +69,15 @@ function fetchText(url, extraHeaders = {}, redirectCount = 0) {
           redirectCount < MAX_REDIRECTS
         ) {
           res.resume();
-          const nextUrl = new URL(res.headers.location, parsed).toString();
-          return fetchText(nextUrl, extraHeaders, redirectCount + 1).then(resolve, reject);
+          const nextParsed = new URL(res.headers.location, parsed);
+          // Strip sensitive Authorization header on cross-origin redirects!
+          const nextHeaders = Object.assign({}, extraHeaders);
+          if (nextParsed.host !== parsed.host) {
+            for (const k of Object.keys(nextHeaders)) {
+              if (k.toLowerCase() === 'authorization') delete nextHeaders[k];
+            }
+          }
+          return fetchText(nextParsed.toString(), nextHeaders, redirectCount + 1, timeoutMs).then(resolve, reject);
         }
 
         if (res.statusCode >= 400) {
@@ -49,18 +85,29 @@ function fetchText(url, extraHeaders = {}, redirectCount = 0) {
           return reject(new Error(`HTTP ${res.statusCode} from ${url}`));
         }
 
-        let data = '';
-        res.setEncoding('utf8');
+        const chunks = [];
+        let totalBytes = 0;
+        let aborted = false;
         res.on('data', (chunk) => {
-          data += chunk;
+          if (aborted) return;
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalBytes += buf.length;
+          if (totalBytes > MAX_RESPONSE_BYTES) {
+            aborted = true;
+            req.destroy();
+            return reject(new Error(`Response exceeded ${MAX_RESPONSE_BYTES} bytes limit from ${url}`));
+          }
+          chunks.push(buf);
         });
-        res.on('end', () => resolve(data));
+        res.on('end', () => {
+          if (!aborted) resolve(Buffer.concat(chunks).toString('utf8'));
+        });
       }
     );
 
     req.on('timeout', () => {
       req.destroy();
-      reject(new Error(`Request timed out after ${TIMEOUT_MS / 1000}s: ${url}`));
+      reject(new Error(`Request timed out after ${timeoutMs / 1000}s: ${url}`));
     });
 
     req.on('error', reject);
@@ -80,6 +127,13 @@ function extractHost(urlStr, fallback) {
   } catch {
     return fallback;
   }
+}
+
+function truncateLine(str, maxLen = 120) {
+  if (!str || typeof str !== 'string') return 'N/A';
+  const clean = str.replace(/\s+/g, ' ').trim();
+  if (!clean) return 'N/A';
+  return clean.length > maxLen ? `${clean.slice(0, maxLen - 3)}...` : clean;
 }
 
 function decodeXmlEntities(str) {
@@ -105,30 +159,57 @@ async function sniffNpm(pkg) {
     const encodedPkg = pkg.startsWith('@')
       ? `@${encodeURIComponent(pkg.slice(1).split('/')[0])}%2F${encodeURIComponent(pkg.slice(1).split('/')[1] || '')}`
       : encodeURIComponent(pkg);
-    let data;
+    const slimHeaders = { Accept: 'application/vnd.npm.install-v1+json' };
+
+    let latestVersion = '';
+    let desc = '';
+    let homepage = '';
+    let repoUrl = '';
+    let license = '';
+    let releaseTime = '';
+
+    // Prefer tiny /latest endpoint (~2 KB) over multi-MB full packument!
     try {
-      data = await fetchJson(`https://registry.npmjs.org/${encodedPkg}`);
+      const lat = await fetchJson(`https://registry.npmjs.org/${encodedPkg}/latest`);
+      latestVersion = lat.version || '';
+      desc = lat.description || '';
+      homepage = lat.homepage || '';
+      repoUrl = typeof lat.repository === 'string' ? lat.repository : (lat.repository?.url || '');
+      license = typeof lat.license === 'string' ? lat.license : (lat.license?.type || '');
     } catch {
-      data = await fetchJson(`https://registry.npmmirror.com/${encodedPkg}`);
+      let data;
+      try {
+        data = await fetchJson(`https://registry.npmjs.org/${encodedPkg}`, slimHeaders);
+      } catch {
+        data = await fetchJson(`https://registry.npmmirror.com/${encodedPkg}`, slimHeaders);
+      }
+      latestVersion = data['dist-tags']?.latest || '';
+      const releaseData = data.versions?.[latestVersion] || {};
+      desc = data.description || releaseData.description || '';
+      homepage = data.homepage || releaseData.homepage || '';
+      repoUrl = typeof releaseData.repository === 'string' ? releaseData.repository : (releaseData.repository?.url || '');
+      license = data.license || releaseData.license || '';
+      if (data.time) releaseTime = data.time[latestVersion] || '';
     }
-    const latestVersion = data['dist-tags']?.latest;
-    const releaseData = data.versions?.[latestVersion] || {};
+
+    if (!latestVersion) {
+      throw new Error(`Package '${pkg}' found without a valid latest version`);
+    }
 
     console.log(`\n=== NPM Package: ${pkg} ===`);
     console.log(`Latest Version: ${latestVersion}`);
-    console.log(`Description:    ${data.description || 'N/A'}`);
-    console.log(`Homepage:       ${data.homepage || 'N/A'}`);
-    console.log(`Repository:     ${releaseData.repository?.url || 'N/A'}`);
-    console.log(`License:        ${data.license || 'N/A'}`);
-    if (data.time) {
-      console.log(`Latest Release: ${data.time[latestVersion] || 'N/A'}`);
-    }
+    console.log(`Description:    ${truncateLine(desc, 180)}`);
+    console.log(`Homepage:       ${homepage || 'N/A'}`);
+    console.log(`Repository:     ${repoUrl || 'N/A'}`);
+    console.log(`License:        ${truncateLine(license, 120)}`);
+    if (releaseTime) console.log(`Latest Release: ${releaseTime}`);
 
-    const host = extractHost(data.homepage, 'npmjs.com');
+    const host = extractHost(homepage, 'npmjs.com');
     console.log(`\nRecommended Sniffing Query:`);
     console.log(`  site:${host} ${pkg} ${latestVersion} migration breaking changes\n`);
   } catch (err) {
     console.error(`[doc-sniffer] Failed to fetch npm metadata: ${err.message}`);
+    process.exitCode = 1;
   }
 }
 
@@ -140,11 +221,11 @@ async function sniffPyPI(pkg) {
 
     console.log(`\n=== PyPI Package: ${pkg} ===`);
     console.log(`Latest Version: ${info.version}`);
-    console.log(`Summary:        ${info.summary || 'N/A'}`);
+    console.log(`Summary:        ${truncateLine(info.summary, 180)}`);
     console.log(`Requires-Py:    ${info.requires_python || 'N/A'}`);
     console.log(`Homepage:       ${info.home_page || info.project_urls?.Homepage || 'N/A'}`);
     console.log(`Documentation:  ${info.docs_url || info.project_urls?.Documentation || 'N/A'}`);
-    console.log(`License:        ${info.license || info.license_expression || 'N/A'}`);
+    console.log(`License:        ${truncateLine(info.license_expression || info.license, 120)}`);
 
     const docUrl =
       info.docs_url || info.project_urls?.Documentation || info.home_page || info.project_urls?.Homepage;
@@ -154,6 +235,7 @@ async function sniffPyPI(pkg) {
     console.log(`  site:${host} ${pkg} ${info.version} migration breaking changes\n`);
   } catch (err) {
     console.error(`[doc-sniffer] Failed to fetch PyPI metadata: ${err.message}`);
+    process.exitCode = 1;
   }
 }
 
@@ -191,7 +273,8 @@ async function sniffMaven(coord) {
     artifactId = parts[0];
   } else {
     console.error('[doc-sniffer] Invalid Maven coordinate. Use <groupId:artifactId> or <artifactId>.');
-    process.exit(1);
+    process.exitCode = 2;
+    return;
   }
 
   try {
@@ -264,6 +347,7 @@ async function sniffMaven(coord) {
     console.log(`  "${resolvedGroup}" "${resolvedArtifact}" ${latestVersion} migration OR "breaking changes"\n`);
   } catch (err) {
     console.error(`[doc-sniffer] Failed to fetch Maven metadata: ${err.message}`);
+    process.exitCode = 1;
   }
 }
 
@@ -276,7 +360,7 @@ async function sniffCrates(pkg) {
 
     console.log(`\n=== Rust Crate: ${c.name || pkg} ===`);
     console.log(`Latest Stable:  ${latest}${c.newest_version && c.newest_version !== latest ? ` (newest: ${c.newest_version})` : ''}`);
-    console.log(`Description:    ${c.description || 'N/A'}`);
+    console.log(`Description:    ${truncateLine(c.description, 180)}`);
     console.log(`Updated:        ${c.updated_at || 'N/A'}`);
     console.log(`Documentation:  ${c.documentation || `https://docs.rs/${c.name || pkg}/${latest}`}`);
     console.log(`Repository:     ${c.repository || 'N/A'}`);
@@ -286,6 +370,7 @@ async function sniffCrates(pkg) {
     console.log(`  site:docs.rs/${c.name || pkg} ${latest} OR "breaking changes"\n`);
   } catch (err) {
     console.error(`[doc-sniffer] Failed to fetch crates.io metadata: ${err.message}`);
+    process.exitCode = 1;
   }
 }
 
@@ -311,6 +396,7 @@ async function sniffNuGet(pkg) {
     console.log(`  "${pkg}" ${latestStable} "breaking changes" OR migration\n`);
   } catch (err) {
     console.error(`[doc-sniffer] Failed to fetch NuGet metadata: ${err.message}`);
+    process.exitCode = 1;
   }
 }
 
@@ -330,6 +416,7 @@ async function sniffGo(mod) {
     console.log(`  site:pkg.go.dev/${cleanMod} ${data.Version || ''} OR "breaking"\n`);
   } catch (err) {
     console.error(`[doc-sniffer] Failed to fetch Go module metadata: ${err.message}`);
+    process.exitCode = 1;
   }
 }
 
@@ -343,7 +430,7 @@ async function sniffPub(pkg) {
     console.log(`\n=== Dart / Flutter Package: ${data.name || pkg} ===`);
     console.log(`Latest Version: ${latest.version || 'N/A'}`);
     console.log(`Published:      ${latest.published || 'N/A'}`);
-    console.log(`Description:    ${pubspec.description || 'N/A'}`);
+    console.log(`Description:    ${truncateLine(pubspec.description, 180)}`);
     console.log(`SDK Constraint: ${pubspec.environment?.sdk || 'N/A'}`);
     console.log(`Repository:     ${pubspec.repository || pubspec.homepage || 'N/A'}`);
     console.log(`Pub URL:        https://pub.dev/packages/${encodeURIComponent(data.name || pkg)}`);
@@ -352,6 +439,7 @@ async function sniffPub(pkg) {
     console.log(`  site:pub.dev/packages/${data.name || pkg} ${latest.version || ''} changelog OR migration\n`);
   } catch (err) {
     console.error(`[doc-sniffer] Failed to fetch pub.dev metadata: ${err.message}`);
+    process.exitCode = 1;
   }
 }
 
@@ -390,7 +478,7 @@ async function sniffGitHub(target) {
       }
 
       console.log(`\n=== GitHub Repo: ${repo.full_name} ===`);
-      console.log(`Description:    ${repo.description || 'N/A'}`);
+      console.log(`Description:    ${truncateLine(repo.description, 180)}`);
       console.log(`Default Branch: ${repo.default_branch || 'N/A'}`);
       console.log(`Language:       ${repo.language || 'N/A'}`);
       console.log(`Stars:          ${repo.stargazers_count ?? 'N/A'}`);
@@ -410,27 +498,41 @@ async function sniffGitHub(target) {
       console.log(`\n=== GitHub Search: ${cleanTarget} (top ${items.length}) ===`);
       for (const r of items) {
         console.log(`- ${r.full_name} [★${r.stargazers_count}] (${r.language || 'N/A'}, pushed ${r.pushed_at?.slice(0, 10) || 'N/A'})`);
-        if (r.description) console.log(`  ${r.description}`);
+        if (r.description) console.log(`  ${truncateLine(r.description, 160)}`);
         console.log(`  ${r.html_url}`);
       }
       console.log('');
     }
   } catch (err) {
     console.error(`[doc-sniffer] Failed to fetch GitHub metadata: ${err.message}`);
+    process.exitCode = 1;
   }
 }
 
-async function sniffArxiv(query) {
-  console.log(`[doc-sniffer] Querying arXiv API for '${query}'...`);
+async function sniffArxiv(query, sortMode = 'relevance') {
+  const sortBy = sortMode === 'date' ? 'submittedDate' : 'relevance';
+  console.log(`[doc-sniffer] Querying arXiv API for '${query}' (sort=${sortMode})...`);
   try {
     const trimmed = query.trim();
     const isArxivId = /^(\d{4}\.\d{4,5}(v\d+)?|[a-z-]+(\.[A-Z]{2})?\/\d{7}(v\d+)?)$/i.test(trimmed);
 
     async function fetchArxivEntries(searchQuery, byId = false) {
+      // arXiv's API expects '+' for query spaces rather than '%20' (avoids server stalls/timeouts)
+      const encodedQ = encodeURIComponent(searchQuery).replace(/%20/g, '+');
       const url = byId
-        ? `https://export.arxiv.org/api/query?id_list=${encodeURIComponent(searchQuery)}`
-        : `https://export.arxiv.org/api/query?search_query=${encodeURIComponent(searchQuery)}&sortBy=submittedDate&sortOrder=descending&max_results=5`;
-      const xml = await fetchText(url);
+        ? `https://export.arxiv.org/api/query?id_list=${encodedQ}`
+        : `https://export.arxiv.org/api/query?search_query=${encodedQ}&sortBy=${sortBy}&sortOrder=descending&max_results=5`;
+      let xml;
+      try {
+        xml = await fetchText(url, {}, 0, 20000);
+      } catch (e) {
+        if (/HTTP 429/.test(e.message)) {
+          await new Promise((r) => setTimeout(r, 3500));
+          xml = await fetchText(url, {}, 0, 20000);
+        } else {
+          throw e;
+        }
+      }
       return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map((m) => m[1]);
     }
 
@@ -443,15 +545,8 @@ async function sniffArxiv(query) {
         entries = await fetchArxivEntries(trimmed, false);
       } else {
         const words = trimmed.split(/\s+/).filter(Boolean);
-        if (words.length > 1) {
-          // Prefer exact phrase first; fall back to AND across all terms if phrase has 0 hits
-          entries = await fetchArxivEntries(`all:"${words.join(' ')}"`, false);
-          if (entries.length === 0) {
-            entries = await fetchArxivEntries(words.map((w) => `all:${w}`).join(' AND '), false);
-          }
-        } else {
-          entries = await fetchArxivEntries(`all:${trimmed}`, false);
-        }
+        const expr = words.length > 1 ? words.map((w) => `all:${w}`).join(' AND ') : `all:${trimmed}`;
+        entries = await fetchArxivEntries(expr, false);
       }
     }
 
@@ -460,7 +555,8 @@ async function sniffArxiv(query) {
       return;
     }
 
-    console.log(`\n=== arXiv Results: ${trimmed} (${entries.length} shown, newest first) ===`);
+    const label = sortMode === 'date' ? 'newest first' : 'relevance ranked';
+    console.log(`\n=== arXiv Results: ${trimmed} (${entries.length} shown, ${label}) ===`);
     for (const entry of entries) {
       const idRaw = (entry.match(/<id>([\s\S]*?)<\/id>/) || [])[1] || '';
       const idClean = idRaw.trim().replace(/^https?:\/\/arxiv\.org\/abs\//, '');
@@ -482,6 +578,7 @@ async function sniffArxiv(query) {
     console.log('');
   } catch (err) {
     console.error(`[doc-sniffer] Failed to fetch arXiv metadata: ${err.message}`);
+    process.exitCode = 1;
   }
 }
 
@@ -527,74 +624,111 @@ async function sniffHuggingFace(target) {
     }
   } catch (err) {
     console.error(`[doc-sniffer] Failed to fetch Hugging Face metadata: ${err.message}`);
+    process.exitCode = 1;
   }
 }
 
+function printUsage() {
+  console.log('Usage: node sniff.js <target> [npm|pypi|maven|crates|nuget|go|pub|github|arxiv|hf] [--sort=relevance|date]');
+  console.log('   or: node sniff.js --type <source> <target> [--sort=relevance|date]');
+  console.log('Examples:');
+  console.log('  node sniff.js express npm');
+  console.log('  node sniff.js google-genai pypi');
+  console.log('  node sniff.js --type pypi google-genai');
+  console.log('  node sniff.js org.springframework.boot:spring-boot-starter-web maven');
+  console.log('  node sniff.js tokio crates');
+  console.log('  node sniff.js Newtonsoft.Json nuget');
+  console.log('  node sniff.js github.com/gin-gonic/gin go');
+  console.log('  node sniff.js riverpod pub');
+  console.log('  node sniff.js comfyanonymous/ComfyUI github');
+  console.log('  node sniff.js "rectified flow diffusion" arxiv --sort=relevance');
+  console.log('  node sniff.js black-forest-labs/FLUX.1-dev hf');
+}
+
 async function main() {
-  const args = process.argv.slice(2);
-  if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
-    console.log('Usage: node sniff.js <target> [npm|pypi|maven|crates|nuget|go|pub|github|arxiv|hf]');
-    console.log('Examples:');
-    console.log('  node sniff.js express npm');
-    console.log('  node sniff.js google-genai pypi');
-    console.log('  node sniff.js org.springframework.boot:spring-boot-starter-web maven');
-    console.log('  node sniff.js tokio crates');
-    console.log('  node sniff.js Newtonsoft.Json nuget');
-    console.log('  node sniff.js github.com/gin-gonic/gin go');
-    console.log('  node sniff.js riverpod pub');
-    console.log('  node sniff.js comfyanonymous/ComfyUI github');
-    console.log('  node sniff.js "rectified flow diffusion" arxiv');
-    console.log('  node sniff.js black-forest-labs/FLUX.1-dev hf');
-    process.exit(args.length === 0 ? 1 : 0);
+  const rawArgs = process.argv.slice(2);
+  if (rawArgs.length === 0 || rawArgs.includes('--help') || rawArgs.includes('-h')) {
+    printUsage();
+    process.exit(rawArgs.length === 0 ? 2 : 0);
   }
 
-  const target = args[0];
-  const type = (args[1] || 'npm').toLowerCase();
+  let explicitType = null;
+  let sortMode = 'relevance';
+  const positional = [];
 
-  switch (type) {
+  for (let i = 0; i < rawArgs.length; i++) {
+    const a = rawArgs[i];
+    if (a === '--type' || a === '-t') {
+      explicitType = rawArgs[++i] || '';
+    } else if (a.startsWith('--type=')) {
+      explicitType = a.slice('--type='.length);
+    } else if (a.startsWith('--sort=')) {
+      sortMode = a.slice('--sort='.length).toLowerCase();
+    } else if (a === '--sort') {
+      sortMode = (rawArgs[++i] || 'relevance').toLowerCase();
+    } else {
+      positional.push(a);
+    }
+  }
+
+  if (positional.length === 0) {
+    console.error('[doc-sniffer] Missing <target> argument.');
+    printUsage();
+    process.exit(2);
+  }
+
+  if (sortMode !== 'relevance' && sortMode !== 'date') {
+    console.error(`[doc-sniffer] Invalid --sort value '${sortMode}'. Use 'relevance' or 'date'.`);
+    process.exit(2);
+  }
+
+  const target = positional[0];
+  const rawType = (explicitType !== null ? explicitType : (positional[1] || 'npm')).toLowerCase();
+  const canonicalType = SOURCE_ALIASES[rawType];
+
+  if (!canonicalType) {
+    const firstIsSource = Boolean(SOURCE_ALIASES[target.toLowerCase()]);
+    if (firstIsSource && explicitType === null && positional.length >= 2) {
+      console.error(
+        `[doc-sniffer] Unknown source '${rawType}'. Did you reverse arguments? Use: node sniff.js "${positional[1]}" ${target.toLowerCase()} (or --type ${target.toLowerCase()} "${positional[1]}")`
+      );
+    } else {
+      console.error(
+        `[doc-sniffer] Unknown source '${rawType}'. Valid sources: npm, pypi, maven, crates, nuget, go, pub, github, arxiv, hf.`
+      );
+    }
+    process.exit(2);
+  }
+
+  switch (canonicalType) {
     case 'pypi':
-    case 'pip':
-    case 'python':
       await sniffPyPI(target);
       break;
     case 'maven':
-    case 'mvn':
-    case 'java':
       await sniffMaven(target);
       break;
     case 'crates':
-    case 'cargo':
-    case 'rust':
       await sniffCrates(target);
       break;
     case 'nuget':
-    case 'dotnet':
-    case 'csharp':
       await sniffNuGet(target);
       break;
     case 'go':
-    case 'golang':
       await sniffGo(target);
       break;
     case 'pub':
-    case 'dart':
-    case 'flutter':
       await sniffPub(target);
       break;
     case 'github':
-    case 'gh':
       await sniffGitHub(target);
       break;
     case 'arxiv':
-    case 'paper':
-      await sniffArxiv(target);
+      await sniffArxiv(target, sortMode);
       break;
     case 'hf':
-    case 'huggingface':
       await sniffHuggingFace(target);
       break;
     case 'npm':
-    default:
       await sniffNpm(target);
       break;
   }

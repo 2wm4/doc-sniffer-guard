@@ -1,4 +1,4 @@
-# Doc Sniffer & Anti-Obsolescence Guard (`doc-sniffer-guard` v1.6.1)
+# Doc Sniffer & Anti-Obsolescence Guard (`doc-sniffer-guard` v1.7.0)
 
 **Two-Lane Antigravity Plugin: Fast Web Sniff (SOTA / Academic / AI / Education) + Full Engineering Sniff (Universal Core & On-Demand Packs)**
 
@@ -21,7 +21,7 @@
 
 ```text
 doc-sniffer-guard/
-├── plugin.json                              # Antigravity plugin manifest (v1.6.1)
+├── plugin.json                              # Antigravity plugin manifest (v1.7.0)
 ├── README.md
 ├── rules/
 │   └── AGENTS.md                            # Ultra-slim always-on rule (<= 1 KB)
@@ -38,6 +38,7 @@ doc-sniffer-guard/
             ├── dcc-and-comfyui.md           # Blender/3dsMax/Daz + 3D assets + ComfyUI/LLM drawing
             ├── desktop-app-frameworks-ipc.md# Desktop assistant framework probe & UIA/IPC
             ├── java-and-web-ui.md           # Java 17/21+ Spring/JavaFX + modern Web/Electron/Tauri
+            ├── fullstack-db-and-testing.md  # Full-stack DB/ORM/Auth/Playwright/Vitest/FastAPI
             ├── deploy-and-ops.md            # Docker/Compose/K8s/Nginx/Caddy/systemd/CI
             ├── breaking-changes-guide.md    # Cross-ecosystem breaking-change checklist
             └── search-patterns.md           # Official-site query templates
