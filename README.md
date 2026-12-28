@@ -1,4 +1,4 @@
-# Doc Sniffer & Anti-Obsolescence Guard (`doc-sniffer-guard` v1.8.2)
+# Doc Sniffer & Anti-Obsolescence Guard (`doc-sniffer-guard` v1.9.0)
 
 **Two-Lane Antigravity Plugin: Fast Web Sniff (SOTA / Academic / AI / Education) + Full Engineering Sniff (Universal Core & On-Demand Packs)**
 
@@ -21,7 +21,7 @@
 
 ```text
 doc-sniffer-guard/
-├── plugin.json                              # Antigravity plugin manifest (v1.8.2)
+├── plugin.json                              # Antigravity plugin manifest (v1.9.0)
 ├── README.md
 ├── rules/
 │   └── AGENTS.md                            # Ultra-slim always-on rule (<= 1 KB)
@@ -33,11 +33,11 @@ doc-sniffer-guard/
         │   └── probe-local.js               # Read-only local project / grep / env / ue5 / app probe
         └── references/
             ├── universal-stack-protocol.md  # Universal Core playbook for ANY unlisted language/tool
-            ├── ml-research-and-genai.md     # AI Scientist ML stack + Google Gemini API
-            ├── scientific-sim-and-hpc.md    # Multi-physics solvers (Warp/Taichi/JAX/FEniCSx), CUDA/HPC, NIST
-            ├── ue5-and-cpp-vs2022.md        # UE5 C++/BP/Interchange/Niagara/Twin + VS2022/vcpkg
+            ├── ml-research-and-genai.md     # AI Scientist ML stack (PyTorch 2.8/Triton 3.3/FA4/NVFP4/GSPO/vLLM V1) + Gemini API
+            ├── scientific-sim-and-hpc.md    # Multi-physics solvers (Warp 1.20/Newton/MuJoCo 4.2/DOLFINx 0.12/OpenMM 8.6/Cantera 3.2), NIST
+            ├── ue5-and-cpp-vs2022.md        # UE 5.5-5.8 (Substrate/Nanite Foliage/MegaLights/Interchange) + VS2022/vcpkg
             ├── game-engines-and-re-tools.md # Godot/Unity/UE5 gameplay frameworks & Kaitai/Ghidra/USD/glTF
-            ├── dcc-and-comfyui.md           # Blender/3dsMax/Daz + 3D assets + ComfyUI/LLM drawing
+            ├── dcc-and-comfyui.md           # Blender 4-5.3 (5.2 LTS/Vulkan/3DGS)/3dsMax/Daz + 3D assets + ComfyUI/LLM drawing
             ├── desktop-app-frameworks-ipc.md# Desktop assistant framework probe & UIA/IPC
             ├── cua-and-os-automation.md     # OS-level CUA grounding (OmniParser/UIA/DPI/SendInput)
             ├── edu-curriculum-and-edtech.md # China MOE/PEP/NEEA syllabi, pyKT/IRT, SymPy verification
