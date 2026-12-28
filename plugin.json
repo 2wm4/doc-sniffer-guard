@@ -1,7 +1,7 @@
 {
   "name": "doc-sniffer-guard",
   "displayName": "Doc Sniffer & Anti-Obsolescence Guard",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Two-lane anti-obsolescence guard: Fast Web Sniff for SOTA algorithms, papers, AI/LLM releases, and modern 3D/scientific paradigms; plus Full Engineering Sniff with monorepo/SDK/registry probing, strict 10-source cloud sniffing, per-project overrides, and specialized ML/Scientific-HPC/UE5/Game/RE/DCC/IPC/CUA/Education/Web/Full-Stack/Ops packs.",
   "author": {
     "name": "2wm4",
