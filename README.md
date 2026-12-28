@@ -1,4 +1,4 @@
-# Doc Sniffer & Anti-Obsolescence Guard (`doc-sniffer-guard` v1.8.1)
+# Doc Sniffer & Anti-Obsolescence Guard (`doc-sniffer-guard` v1.8.2)
 
 **Two-Lane Antigravity Plugin: Fast Web Sniff (SOTA / Academic / AI / Education) + Full Engineering Sniff (Universal Core & On-Demand Packs)**
 
@@ -21,7 +21,7 @@
 
 ```text
 doc-sniffer-guard/
-├── plugin.json                              # Antigravity plugin manifest (v1.8.1)
+├── plugin.json                              # Antigravity plugin manifest (v1.8.2)
 ├── README.md
 ├── rules/
 │   └── AGENTS.md                            # Ultra-slim always-on rule (<= 1 KB)

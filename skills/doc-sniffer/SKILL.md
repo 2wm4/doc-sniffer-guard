@@ -10,7 +10,7 @@ description: >-
   full-stack DB/ORM/testing, and ops).
 ---
 
-# Doc Sniffer (`doc-sniffer` v1.8.1)
+# Doc Sniffer (`doc-sniffer` v1.8.2)
 
 Zero-hook, two-lane anti-obsolescence skill:
 - **Fast Web Sniff (Knowledge / SOTA / Paradigm Selection)**: Skip local project scripts; run 1 focused `search_web` or `node "<skill_dir>/scripts/sniff.js" "<query>" arxiv|hf|github` to ground SOTA methods, papers, models, or 3D modeling/physics paradigms before coding.
