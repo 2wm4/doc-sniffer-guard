@@ -190,6 +190,19 @@ function probeEnv(cliExtraDirs = []) {
     console.log(`Extra Scan Roots: ${extraRoots.join('; ')}`);
   }
 
+  console.log('\n[GPU & VRAM]');
+  const gpuRes = runCmd('nvidia-smi', ['--query-gpu=name,memory.total,driver_version', '--format=csv,noheader'], 5000);
+  if (gpuRes && gpuRes.status === 0 && gpuRes.output) {
+    for (const line of gpuRes.output.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) {
+      const m = line.match(/(\d+)\s*MiB/i);
+      const vramMb = m ? parseInt(m[1], 10) : 0;
+      const tier = vramMb > 0 ? (vramMb <= 9000 ? ' [8GB-tier: use cloud MCP/API or quantized subprocess w/ full VRAM release before Blender]' : vramMb <= 17000 ? ' [16GB-tier: local fp16/bf16 Image-to-3D ok sequentially]' : ' [24GB+-tier: full local 3D + DCC]') : '';
+      console.log(`  - ${line}${tier}`);
+    }
+  } else {
+    console.log('  nvidia-smi not detected (CPU or non-NVIDIA GPU).');
+  }
+
   console.log('\n[CLI Toolchains]');
   const cliChecks = [
     ['python', ['--version']],
@@ -299,7 +312,8 @@ function probeEnv(cliExtraDirs = []) {
     const formatted = maxes.map((m) => {
       const ym = m.name.match(/20(\d{2})/);
       const qtHint = ym ? (parseInt(`20${ym[1]}`, 10) >= 2025 ? 'PySide6/Qt6' : 'PySide2/Qt5') : 'check Qt';
-      return `${m.name} [${qtHint}] (${m.path})`;
+      const hasBatch = safeExists(path.join(m.path, '3dsmaxbatch.exe')) ? ', batch:YES' : '';
+      return `${m.name} [${qtHint}${hasBatch}] (${m.path})`;
     });
     console.log(`  3ds Max:    ${formatted.join('; ')}`);
   } else {
@@ -343,6 +357,35 @@ function probeEnv(cliExtraDirs = []) {
       console.log(`  - ${c} [comfy_api V3: ${hasV3 ? 'YES' : 'classic only'}]`);
     }
   }
+
+  console.log('\n[3D Asset Registry & Generative 3D Backends]');
+  const regCandidates = [
+    process.env.FORGE3D_ASSET_REGISTRY,
+    path.join(process.cwd(), 'asset_registry.json'),
+    path.join(home, 'Desktop', 'AAA3DForge', 'asset_registry.json'),
+    path.join(home, 'Desktop', '软件开发', 'AAA3DForge', 'asset_registry.json'),
+    ...extraRoots.map((r) => path.join(r, 'asset_registry.json')),
+  ].filter(Boolean);
+  const regFound = [...new Set(regCandidates)].filter((p) => safeExists(p));
+  if (regFound.length > 0) {
+    for (const rp of regFound) {
+      let summary = '';
+      try {
+        const parsed = JSON.parse(safeReadText(rp, 512 * 1024));
+        const bmCount = parsed && parsed.base_meshes ? Object.keys(parsed.base_meshes).length : 0;
+        summary = ` [base_meshes: ${bmCount}, schema: ${parsed.schema_version || 'unknown'}]`;
+      } catch {
+        summary = ' [invalid JSON]';
+      }
+      console.log(`  Registry: ${rp}${summary}`);
+    }
+  } else {
+    console.log('  Registry: not found (set FORGE3D_ASSET_REGISTRY or create AAA3DForge/asset_registry.json)');
+  }
+  const keyFlags = ['TRIPO_API_KEY', 'MESHY_API_KEY', 'HUNYUAN3D_API_KEY'].map(
+    (k) => `${k}=${process.env[k] ? 'SET' : 'unset'}`
+  );
+  console.log(`  Cloud 3D Env: ${keyFlags.join(', ')} (prefer Marketplace tripo-3d/meshy MCP if installed)`);
   console.log('');
 }
 
